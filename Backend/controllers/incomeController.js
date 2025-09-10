@@ -1,0 +1,101 @@
+
+const User = require("../model/User");
+const xlsx = require('xlsx');
+const Income = require("../model/Income");
+
+
+// Add income source
+exports.addIncome = async (req, res) => {
+
+    const userId = req.user.id;
+    try {
+        const { icon, source, amount, date } = req.body;
+
+        if (!source || !amount || !date) {
+           return res.status(400).json({ message: "All fields are required" });
+        }
+
+        const newIncome = new Income({
+            userId,
+            icon,
+            source,
+            amount,
+            date: new Date(date),
+        });
+
+        await newIncome.save();
+        res.status(200).json(newIncome);
+
+
+    } catch (error) {
+        res.status(500).json({ message: "Server error" });
+    }
+
+}
+
+// Get all income 
+exports.getIncome = async (req, res) => {
+    const userId = req.user.id;
+
+    try {
+        const income = await Income.find({ userId }).sort({ date: -1 });
+
+        res.json({ income });
+    }
+    catch (error) {
+        res.status(500).json({ message: "Server Error" });
+    }
+}
+
+// delet income 
+exports.deleteIncome = async (req, res) => {
+    try {
+        await Income.findByIdAndDelete(req.params.id);
+        res.json({ message: "Income deleted successfully" });
+    } catch (error) {
+        res.status(500).json({ message: "server Error" });
+    }
+}
+
+// download excel report
+
+
+exports.downloadIncomeExcel = async (req, res) => {
+    const userId = req.user.id;  // Assuming you're using some form of authentication
+
+    try {
+        // Fetch income data for the user, sorted by date in descending order
+        const income = await Income.find({ userId }).sort({ date: -1 });
+
+        // Map the data to a format suitable for Excel
+        const data = income.map((item) => ({
+            Source: item.source,
+            Amount: item.amount,
+            Date: item.date.toISOString().split('T')[0],  // Format date to YYYY-MM-DD
+        }));
+
+        // Create a new workbook
+        const wb = xlsx.utils.book_new();
+
+        // Convert the data to a worksheet
+        const ws = xlsx.utils.json_to_sheet(data);
+
+        // Append the worksheet to the workbook
+        xlsx.utils.book_append_sheet(wb, ws, "Income");
+
+        // Set headers for the download response (important for browsers to download the file)
+        res.setHeader('Content-Disposition', 'attachment; filename=income_details.xlsx');
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        // Write the Excel file to the response as a binary stream
+        const excelBuffer = xlsx.write(wb, { bookType: 'xlsx', type: 'buffer' });
+
+        // Send the file to the client
+        res.send(excelBuffer);
+
+    } catch (error) {
+        // Log any errors and send a 500 error response
+        console.error("Error in downloading income Excel:", error);
+        res.status(500).json({ message: "Server Error" });
+    }
+};
